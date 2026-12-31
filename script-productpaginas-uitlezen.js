@@ -61,6 +61,7 @@ var leesProducten = async (tab, o) => {
   // Sommige events gaan pas af als het tabblad voor staat en er is gescrold
   const wek = async () => { try { await page.bringToFront?.(); } catch (e) {} for (const y of [600, 0]) { await page.evaluate(y => { window.scrollTo(0, y); window.dispatchEvent(new Event("scroll")); }, y); await wacht(400); } };
   await page.setViewportSize({ width: 390, height: 844 });
+  const tel = () => { const l = Object.values(S.tel ||= {}); if (l.length) console.log("TELLING productpagina's:", l.length, "| met productreviews", l.filter(z => z.reviews).length, "| met retour", l.filter(z => z.retour).length, "| met verzendkosten", l.filter(z => z.verzend).length, "| neem deze aantallen over"); };
   while (S.q.length) {
     if (Date.now() - t0 > 28000) { console.log("NOG TE DOEN:", S.q.join(", "), "- voer leesProducten opnieuw uit"); return; }
     const url = S.q.shift(); await open(url); let p = await popup(1); await tab.screenshot({ scale: 0.5 });
@@ -72,10 +73,11 @@ var leesProducten = async (tab, o) => {
     S.teksten[url] = (uitklap.length ? "--- UITKLAPTEKSTEN\n" + uitklap.join("\n") + "\n--- PAGINA\n" : "") + r.tekst;
     const kort = uitklap.map(t => t.replace(/\s+/g, " ")).filter(t => /^MAATTABEL|levering|verzend|bezorg|retour|delivery|shipping|return/i.test(t)).map(t => t.slice(0, 900)).filter(t => !(S.gezien ??= new Set()).has(t) && S.gezien.add(t));
     console.log("\n=== " + url, "\nPOP-UP", p || "niet gezien", "\nRETOUR", r.retour, "\nVERZENDKOSTEN", r.verzend, "\nFOTO'S", r.fotos, "| PRODUCTREVIEWS", r.reviews, uitklap.length ? "\nLEVERING, RETOUR EN MAATTABEL\n  " + (kort.join("\n  ") || "zelfde als hierboven") : "");
+    if (o.urls.indexOf(url) < (o.producten || 4)) { const u = uitklap.join(" "); (S.tel ||= {})[url] = { reviews: r.reviews != "niet gevonden" && !/"?(reviewCount|ratingCount)"?\s*:\s*"?0\b/.test(r.reviews), retour: r.retour != "NIETS OP DE PAGINA" || /retour|terugstu|bedenktijd/i.test(u), verzend: r.verzend != "NIETS OP DE PAGINA" || /verzendkosten|gratis (verzend|lever)|verzending/i.test(u) }; }
     if (url == o.urls[0]) { await wek(); await wacht(1000); }
     if (url == o.urls[0]) console.log("HITS", (await hits("view_item")).join("\n  ") || "geen", "\nDATALAYER", (await laag("view_item")).join("\n  ") || "geen");
   }
-  if (S.cart) return; if (Date.now() - t0 > 12000) { console.log("NOG TE DOEN: winkelwagen - voer leesProducten opnieuw uit"); return; }
+  if (S.cart) return; tel(); if (Date.now() - t0 > 12000) { console.log("NOG TE DOEN: winkelwagen - voer leesProducten opnieuw uit"); return; }
   S.cart = true; await open(o.urls[0]); await popup(3); await wek();
   const maat = await kiesMaat(page, o.maat); await wacht(500);
   const vast = await page.evaluate(() => { document.querySelectorAll("[data-wx-koop]").forEach(e => e.removeAttribute("data-wx-koop")); const b = [...document.querySelectorAll('form[action*="/cart/add"] [type=submit],form[action*="/cart/add"] button[name=add],#product-addtocart-button,.single_add_to_cart_button')].find(b => b.offsetHeight); b?.setAttribute("data-wx-koop", 0); return b ? (b.innerText || b.value || "").trim() || "gevonden" : ""; });
