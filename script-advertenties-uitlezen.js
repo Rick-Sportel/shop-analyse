@@ -1,5 +1,5 @@
 // Meet Google, koppelt de advertenties aan de producten van de shop en beoordeelt de voorraad. Leest alleen, klikt nooit op een advertentie.
-// Gebruik in de ingebouwde browser. Plak dit bestand één keer, daarna blijven de functies bestaan. Zie de technische bijlage voor de werkwijze.
+// Gebruik in de ingebouwde browser. Laad dit bestand één keer, daarna blijven de functies bestaan. Zie de technische bijlage voor de werkwijze.
 //   var o = { shop: /NAAM/i, mc: ["MERCHANT CENTER-ID"], generiek: ["term 1", "term 2"], merk: ["MERK product"], los: "MERK", bedrijf: /MERK|JURIDISCHE NAAM/i, max: 24 };
 //   await meetGoogle(tab.page, o);            herhalen tot er KLAAR staat. Resultaat in meting.d, betaler per tekstadvertentie in ta.betaler, alleen bij merknaamtermen. Nieuwe shop of start van fase 2: eerst meting = undefined, anders meldt het script meteen KLAAR zonder te meten
 //   var prod = await haalShopify(tab.page);   op een pagina van de shop. Ander platform: maak zelf een lijst in dezelfde vorm. De omschrijving (maximaal 3.000 tekens) staat in prod[i].tekst. Toon alleen de teksten die je nodig hebt
@@ -60,6 +60,9 @@ var leesBetalers = async (page, wacht) => {
   }
   return uit;
 };
+// Dossier in 1 ronde: startMeting zet alle termen klaar, ververs kiest na de eerste ronde de generieke termen zonder Shopping ads, en die met de shop in de eerste 8 van Shopping zonder eigen Search ad.
+var startMeting = o => { globalThis.meting = { d: [], q: [...o.generiek.map(t => [t, "generiek"]), ...(o.merk || []).map(t => [t, "merk"]), ...(o.los ? [[o.los, "los"]] : [])], ververst: true, start: 0, stop: false, adv: {}, o }; };
+var ververs = () => { const S = globalThis.meting, o = S.o, eigen = s => o.mc?.includes(s.mc) || o.shop.test(s.shop); if (S.q.length || S.tweede) { console.log("NIET VERVERST:", S.q.length ? "eerste ronde is nog niet klaar" : "is al gedaan"); return; } S.tweede = true; S.q = S.d.filter(x => x.soort == "generiek" && (!x.sh.length || x.sh.slice(0, 8).some(eigen) && !x.ta.some(a => o.shop.test(a.domein)))).map(x => [x.term, x.soort]); console.log("VERVERSEN:", S.q.map(x => x[0]).join(", ") || "niets"); };
 var haalShopify = async page => {
   const uit = [];
   for (let p = 1; p <= 40; p++) {
