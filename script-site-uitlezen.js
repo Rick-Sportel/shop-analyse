@@ -1,7 +1,7 @@
 // Leest de site van een shop in één keer: cookiebanner en consent, platform, infopagina's, buitenlandse sites en de productlijst. Vult niets in.
 // Gebruik in de ingebouwde browser, na het laden van script-advertenties-uitlezen.js. Zie de technische bijlage voor de werkwijze.
 //   var prod = await leesSite(tab.page, "https://SHOP/");   geeft de productlijst. Is die niet te lezen, dan toont hij de opbouw van een categoriepagina en is prod null
-//   var ruw = await haalCategorieen(tab.page, ["/CATEGORIE-1", "/CATEGORIE-2"], "PAD.NAAR.LIJST", "page");   alleen dan. Herhalen zolang er NOG TE DOEN staat. Maak daarna prod in de vorm van haalShopify. Nummers staan er met een P voor
+//   var prod = await haalCategorieen(tab.page, ["/CATEGORIE-1", "/CATEGORIE-2"], "PAD.NAAR.LIJST", "page");   alleen dan. Herhalen zolang er NOG TE DOEN staat. Geeft de lijst in de vorm van haalShopify. Bij "zonder prijs" boven 0: controleer het pad
 //   vatAanbodSamen(prod);   aantal, gemiddelde prijs zonder korting, aandeel afgeprijsd en producten per soort
 var leesSite = async (page, url) => {
   const t0 = Date.now(), wacht = async ms => { while (ms > 0) { await page.waitForTimeout(Math.min(ms, 1000)); ms -= 1000; } };
@@ -44,6 +44,14 @@ var leesSite = async (page, url) => {
   }, pad));
   console.log("Productlijst niet leesbaar. tijd", Date.now() - t0); return null;
 };
+// Zet items uit categoriepagina's in de vorm van haalShopify. Bij html komen de prijzen uit de tekst
+var naarLijst = l => l.map(x => {
+  const num = z => +String(z ?? "").replace(/[^\d.,]/g, "").replace(",", ".") || 0, kaal = z => String(z ?? "").replace(/^P/, "");
+  const t = x.price == null && x.tekst ? (x.tekst.match(/€\s?\d+(?:[.,]\d{2})?|\d+[.,]\d{2}\b/g) || []).map(num) : [];
+  const prijs = num(x.price ?? x.lowestPrice ?? x.prijs) || (t.length ? Math.min(...t) : 0), oud = num(x.compareAtPrice ?? x.compare_at_price ?? x.originalPrice ?? x.wasPrice) || (t.length ? Math.max(...t) : 0), maten = x.availableSizes || x.variants || x.sizes || [];
+  const v = (maten.length ? maten : [x]).map(y => { const p = num(y.price) || prijs; return { id: maten.length ? kaal(y.id ?? y.variantId) : "", sku: y.sku || "", o: maten.length ? [y.size ?? y.title ?? y.option1].filter(z => z != null) : [], prijs: p, van: oud > p ? oud : 0, ok: !!(y.inStock ?? y.available ?? true) }; });
+  return { id: kaal(x.id ?? x.productId ?? x.sku ?? x.url), titel: x.title || x.name || x.titel || "", url: x.url || (x.handle ? "/products/" + x.handle : ""), soort: x.type || x.productType || x.categorie || "", kleur: x.colour || x.color || "", opties: maten.length ? ["Size"] : [], v, tekst: String(x.description || x.tekst || "").replace(/<[^>]+>/g, " ").slice(0, 3000) };
+});
 // Leest categoriepagina's rustig na elkaar, twee tegelijk, en stopt meteen als de site weigert
 var haalCategorieen = async (page, urls, pad, param = "page") => {
   const S = globalThis.cats ??= { q: urls.map(u => [u, 1]), l: new Map(), n: {} }, t0 = Date.now();
@@ -53,7 +61,7 @@ var haalCategorieen = async (page, urls, pad, param = "page") => {
     let nieuw = 0; for (const l of JSON.parse(r)) { if (typeof l == "string") { console.log("GEWEIGERD,", l, "bij", u, "pagina", p, "- niet opnieuw proberen"); S.q = []; break; } for (const x of l) { const k = x.id || x.url || x.handle; if (!S.l.has(k)) { S.l.set(k, { ...x, categorie: u }); nieuw++; } } }
     if (!S.q.length) break; S.n[u] = (S.n[u] || 0) + nieuw; if (nieuw) S.q[0][1] = p + 2; else S.q.shift();
   }
-  console.log("UITGELEZEN", S.l.size, JSON.stringify(S.n)); return [...S.l.values()];
+  const uit = naarLijst([...S.l.values()]); console.log("UITGELEZEN", S.l.size, JSON.stringify(S.n), "| varianten", uit.reduce((n, p) => n + p.v.length, 0), "| zonder prijs", uit.filter(p => !p.v[0].prijs).length); return uit;
 };
 var vatAanbodSamen = prod => {
   const l = prod.filter(p => !/cadeau|gift|giftcard|kadobon|toeslag/i.test(p.titel + " " + p.url) && p.v.length && Math.max(...p.v.map(v => v.prijs)) > 0), set = l.filter(p => /\bset\b|bundel|bundle|pakket/i.test(p.titel)), los = l.filter(p => !set.includes(p)), gem = f => (los.reduce((n, p) => n + f(p.v[0]), 0) / (los.length || 1)).toFixed(2), s = {};

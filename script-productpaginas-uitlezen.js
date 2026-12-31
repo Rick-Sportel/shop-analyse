@@ -69,8 +69,9 @@ var leesProducten = async (tab, o) => {
       let fotos = "niet bepaald, kijk op de schermafbeelding"; try { if (window.Shopify) fotos = (await (await fetch(location.pathname + ".js")).json()).images.length; } catch (e) {}
       return { tekst: m.innerText.replace(/\n\s*\n+/g, "\n"), retour: zoek("retour|terugstu|ruilen|bedenktijd"), verzend: zoek("verzendkosten|gratis verzend|gratis lever|verzending"), fotos, reviews: (ld.match(/"(ratingValue|reviewCount|ratingCount)"\s*:\s*"?[\d.,]+/g) || []).join(", ") || (/\d+\s*(reviews|beoordelingen)/i.exec(m.innerText) || ["niet gevonden"])[0] }; });
     const uitklap = o.urls.indexOf(url) < (o.producten || 4) ? await openTeksten(page, wacht, url == o.urls[0]) : [], q = await sluitPopup(page); if (!/maat|pasvorm|size/i.test(q.slice(0, 40))) p = p || q;
-    S.teksten[url] = r.tekst + (uitklap.length ? "\n--- UITKLAPTEKSTEN\n" + uitklap.join("\n") : "");
-    console.log("\n=== " + url, "\nPOP-UP", p || "niet gezien", "\nRETOUR", r.retour, "\nVERZENDKOSTEN", r.verzend, "\nFOTO'S", r.fotos, "| PRODUCTREVIEWS", r.reviews);
+    S.teksten[url] = (uitklap.length ? "--- UITKLAPTEKSTEN\n" + uitklap.join("\n") + "\n--- PAGINA\n" : "") + r.tekst;
+    const kort = uitklap.map(t => t.replace(/\s+/g, " ")).filter(t => /^MAATTABEL|levering|verzend|bezorg|retour|delivery|shipping|return/i.test(t)).map(t => t.slice(0, 900)).filter(t => !(S.gezien ??= new Set()).has(t) && S.gezien.add(t));
+    console.log("\n=== " + url, "\nPOP-UP", p || "niet gezien", "\nRETOUR", r.retour, "\nVERZENDKOSTEN", r.verzend, "\nFOTO'S", r.fotos, "| PRODUCTREVIEWS", r.reviews, uitklap.length ? "\nLEVERING, RETOUR EN MAATTABEL\n  " + (kort.join("\n  ") || "zelfde als hierboven") : "");
     if (url == o.urls[0]) { await wek(); await wacht(1000); }
     if (url == o.urls[0]) console.log("HITS", (await hits("view_item")).join("\n  ") || "geen", "\nDATALAYER", (await laag("view_item")).join("\n  ") || "geen");
   }
